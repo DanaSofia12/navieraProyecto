@@ -71,3 +71,9 @@ class NoveltyRequest(BaseModel):
     """Novelty registration."""
 
     description: str
+
+
+class RejectRequest(BaseModel):
+    """Shipment rejection (Devolver)."""
+
+    reason: str = ""
