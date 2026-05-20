@@ -8,6 +8,7 @@ from app.domain.entities.client import Client
 from app.domain.entities.container import Container
 from app.domain.entities.digitized_data import DigitizedData
 from app.domain.entities.document_data import DocumentData
+from app.domain.entities.mbl import HBL, MBL
 from app.domain.entities.shipment import Shipment
 from app.domain.entities.validation_result import FieldComparison, ValidationResult
 from app.domain.value_objects.cargo_type import CargoType
@@ -179,6 +180,67 @@ def validation_from_json(raw: str | None) -> ValidationResult | None:
     )
 
 
+def _container_to_dict(c: Container) -> dict:
+    return {
+        "container_number": c.container_number,
+        "seal": c.seal,
+        "container_type": c.container_type,
+        "packages": c.packages,
+        "gross_weight_kgs": c.gross_weight_kgs,
+        "measurement_cbm": c.measurement_cbm,
+    }
+
+
+def mbls_to_json(mbls: list[MBL]) -> str | None:
+    if not mbls:
+        return None
+    payload = []
+    for mbl in mbls:
+        payload.append({
+            "id": str(mbl.id) if mbl.id else None,
+            "mbl_number": mbl.mbl_number,
+            "is_master": mbl.is_master,
+            "containers": [_container_to_dict(c) for c in mbl.containers],
+            "hbls": [
+                {
+                    "hbl_number": h.hbl_number,
+                    "consignee": h.consignee,
+                    "containers": [_container_to_dict(c) for c in h.containers],
+                }
+                for h in mbl.hbls
+            ],
+        })
+    return json.dumps(payload)
+
+
+def mbls_from_json(raw: str | None) -> list[MBL]:
+    if not raw:
+        return []
+    from uuid import UUID as _UUID
+
+    payload = json.loads(raw)
+    result = []
+    for m in payload:
+        containers = [Container(**c) for c in m.get("containers", [])]
+        hbls = [
+            HBL(
+                hbl_number=h["hbl_number"],
+                consignee=h.get("consignee", ""),
+                containers=[Container(**c) for c in h.get("containers", [])],
+            )
+            for h in m.get("hbls", [])
+        ]
+        raw_id = m.get("id")
+        result.append(MBL(
+            id=_UUID(raw_id) if raw_id else None,
+            mbl_number=m.get("mbl_number", ""),
+            is_master=m.get("is_master", True),
+            containers=containers,
+            hbls=hbls,
+        ))
+    return result
+
+
 def shipment_to_domain(model: ShipmentModel) -> Shipment:
     """Map ORM model to domain Shipment aggregate."""
     return Shipment(
@@ -188,6 +250,7 @@ def shipment_to_domain(model: ShipmentModel) -> Shipment:
         cargo_type=CargoType(model.cargo_type),
         status=ShipmentStatus(model.status),
         client_id=UUID(model.client_id),
+        mbls=mbls_from_json(getattr(model, "mbls_json", None)),
         extracted_data=document_data_from_json(model.extracted_data_json),
         digitized_data=digitized_data_from_json(model.digitized_data_json),
         validation_result=validation_from_json(model.validation_result_json),
@@ -217,6 +280,7 @@ def shipment_to_model(
     model.digitized_data_json = digitized_data_to_json(shipment.digitized_data)
     model.validation_result_json = validation_to_json(shipment.validation_result)
     model.novelty_description = shipment.novelty_description
+    model.mbls_json = mbls_to_json(shipment.mbls)
     model.updated_at = _naive_utc(datetime.now(UTC))
     return model
 
