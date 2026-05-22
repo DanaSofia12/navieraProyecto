@@ -6,12 +6,14 @@ import {
   approveShipment,
   correctDigitized,
   createShipment,
+  exportShipmentsXlsx,
   extractShipment,
   fetchComparison,
   fetchShipment,
   fetchShipments,
   registerDigitized,
   registerNovelty,
+  rejectShipment,
   validateShipment,
 } from './shipments-api';
 import { shipmentKeys } from './keys';
@@ -119,6 +121,32 @@ export function useRegisterNovelty() {
     onSuccess: (_, { id }) => {
       void qc.invalidateQueries({ queryKey: shipmentKeys.detail(id) });
       void qc.invalidateQueries({ queryKey: shipmentKeys.lists() });
+    },
+  });
+}
+
+export function useRejectShipment() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      rejectShipment(id, reason),
+    onSuccess: (_, { id }) => {
+      void qc.invalidateQueries({ queryKey: shipmentKeys.detail(id) });
+      void qc.invalidateQueries({ queryKey: shipmentKeys.lists() });
+    },
+  });
+}
+
+export function useExportXlsx() {
+  return useMutation({
+    mutationFn: exportShipmentsXlsx,
+    onSuccess: (blob) => {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'embarques.xlsx';
+      a.click();
+      URL.revokeObjectURL(url);
     },
   });
 }
