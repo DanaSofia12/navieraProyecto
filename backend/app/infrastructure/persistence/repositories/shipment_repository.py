@@ -2,6 +2,8 @@
 
 from uuid import UUID
 
+import json
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -44,6 +46,32 @@ class SqlAlchemyShipmentRepository(ShipmentRepository):
             stmt = stmt.where(ShipmentModel.status == status.value)
         result = await self._session.execute(stmt)
         return [shipment_to_domain(row) for row in result.scalars().all()]
+
+    async def find_by_reference(self, reference: str) -> Shipment | None:
+        terminal = ("FINALIZADO", "RECHAZADO")
+        stmt = (
+            select(ShipmentModel)
+            .where(ShipmentModel.reference == reference)
+            .where(ShipmentModel.status.not_in(terminal))
+            .limit(1)
+        )
+        result = await self._session.execute(stmt)
+        row = result.scalars().first()
+        return shipment_to_domain(row) if row else None
+
+    async def find_by_bl_number(self, bl_number: str) -> Shipment | None:
+        stmt = select(ShipmentModel).where(
+            ShipmentModel.extracted_data_json.isnot(None)
+        )
+        result = await self._session.execute(stmt)
+        for row in result.scalars().all():
+            try:
+                payload = json.loads(row.extracted_data_json or "{}")
+                if payload.get("bl_number", {}).get("value", "") == bl_number:
+                    return shipment_to_domain(row)
+            except (json.JSONDecodeError, AttributeError):
+                continue
+        return None
 
     async def delete(self, shipment_id: UUID) -> bool:
         model = await self._session.get(ShipmentModel, str(shipment_id))
