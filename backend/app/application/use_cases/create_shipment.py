@@ -25,7 +25,7 @@ class CreateShipmentUseCase:
         self._client_repo = client_repo
 
     async def execute(self, input_dto: CreateShipmentInput) -> CreateShipmentOutput:
-        """Create shipment and copy PDF to storage."""
+        """Create or update-in-place a shipment from an inbox PDF."""
         if self._client_repo is not None:
             client = await self._client_repo.get_by_id(input_dto.client_id)
             if client is None:
@@ -40,6 +40,28 @@ class CreateShipmentUseCase:
             raise exc
 
         reference = input_dto.reference or input_dto.source_pdf_filename
+
+        # RF-07: dedup — reuse existing non-terminal shipment with same reference
+        existing = await self._shipment_repo.find_by_reference(reference)
+        if existing is not None:
+            from app.domain.value_objects.shipment_status import ShipmentStatus
+
+            existing.source_pdf_filename = input_dto.source_pdf_filename
+            existing.status = ShipmentStatus.PENDIENTE_EXTRACCION
+            existing.extracted_data = None
+            existing.digitized_data = None
+            existing.validation_result = None
+            await self._file_storage.save_pdf(
+                existing.id, input_dto.source_pdf_filename, pdf_bytes
+            )
+            saved = await self._shipment_repo.save(existing)
+            return CreateShipmentOutput(
+                shipment_id=saved.id,
+                reference=saved.reference,
+                status=saved.status,
+                updated=True,
+            )
+
         shipment = Shipment.create(
             reference=reference,
             source_pdf_filename=input_dto.source_pdf_filename,
@@ -56,4 +78,5 @@ class CreateShipmentUseCase:
             shipment_id=saved.id,
             reference=saved.reference,
             status=saved.status,
+            updated=False,
         )
