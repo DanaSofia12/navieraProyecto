@@ -10,10 +10,11 @@ run_appuser() {
 }
 
 echo "[backend] Waiting for PostgreSQL..."
-until pg_isready -h postgres -p 5432 -U naviera -d naviera >/dev/null 2>&1; do
+# Red Docker: postgres escucha en 5432. El mapa 5433:5432 es solo para el host (localhost:5433).
+until pg_isready -h postgres -p 5432 -U naviera -d naviera; do
   sleep 1
 done
-echo "[backend] PostgreSQL is ready."
+echo "[backend] Postgre SQL is ready."
 
 echo "[backend] Applying migrations (if any)..."
 run_appuser "alembic upgrade head" || echo "[backend] Alembic skipped (tables may already exist)."
