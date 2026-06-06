@@ -1,0 +1,254 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:omgdc="http://www.omg.org/spec/DD/20100524/DC" xmlns:omgdi="http://www.omg.org/spec/DD/20100524/DI" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="Definitions_Naviera" targetNamespace="http://naviera.local/bpmn">
+  <bpmn:collaboration id="Collaboration_Naviera">
+    <bpmn:participant id="Participant_Main" name="Empresa de Logística — Sistema Naviera" processRef="Process_Main" />
+    <bpmn:participant id="Participant_SMTP" name="Servicios Externos (SMTP / MailHog)" processRef="Process_SMTP" />
+    <bpmn:participant id="Participant_Cliente" name="Cliente Externo" processRef="Process_Cliente" />
+    <bpmn:messageFlow id="m_email_smtp" name="Email + PDF adjunto" sourceRef="email" targetRef="n_smtp" />
+    <bpmn:messageFlow id="m_smtp_client" name="Email de aprobación (link HMAC)" sourceRef="n_smtp" targetRef="n_client_inbox" />
+    <bpmn:messageFlow id="m_client_capproval" name="GET /public/approve?token=..." sourceRef="n_client_inbox" targetRef="c_approval" />
+  </bpmn:collaboration>
+  <bpmn:process id="Process_Main" isExecutable="false">
+    <bpmn:laneSet id="LaneSet_Main">
+      <bpmn:lane id="Lane_Op" name="Operador">
+        <bpmn:flowNodeRef>start</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>create</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>req_extract</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>digitize</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>correct</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Sys" name="Sistema Naviera (automatizado)">
+        <bpmn:flowNodeRef>create_sys</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>detect_text</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>g_text</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>native</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>ocr</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>detect_carrier</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>g_carrier</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>specific</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>generic</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>validate_extract</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>g_extract</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_err</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>extraido</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>to_validation</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>compare</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>incompleto</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>completo</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>email</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>notificado</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>g_link</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>c_approval</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>g_token</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_fail</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>aprobado</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>nov_validation</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>e_ok</bpmn:flowNodeRef>
+      </bpmn:lane>
+      <bpmn:lane id="Lane_Exe" name="Ejecutivo">
+        <bpmn:flowNodeRef>review</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>g_complete</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>approve</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>client_manual</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>g_novelty</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>novelty</bpmn:flowNodeRef>
+        <bpmn:flowNodeRef>finalize</bpmn:flowNodeRef>
+      </bpmn:lane>
+    </bpmn:laneSet>
+    <bpmn:startEvent id="start" name="PDF disponible en Inbox" />
+    <bpmn:task id="create" name="Crear embarque (POST /shipments)" />
+    <bpmn:serviceTask id="create_sys" name="Crear Shipment (PENDIENTE_EXTRACCION) + copiar PDF" />
+    <bpmn:task id="req_extract" name="Solicitar extracción (POST /extract)" />
+    <bpmn:serviceTask id="detect_text" name="Detectar capa de texto nativa" />
+    <bpmn:exclusiveGateway id="g_text" name="¿Texto nativo?" />
+    <bpmn:serviceTask id="native" name="Extraer texto pdfplumber (NATIVE)" />
+    <bpmn:serviceTask id="ocr" name="OCR Tesseract (OCR)" />
+    <bpmn:serviceTask id="detect_carrier" name="Detectar naviera + seleccionar estrategia" />
+    <bpmn:exclusiveGateway id="g_carrier" name="¿Naviera conocida?" />
+    <bpmn:serviceTask id="specific" name="Extractor específico (Amass/Schenker/ONE)" />
+    <bpmn:serviceTask id="generic" name="Extractor genérico (GenericBlExtractor)" />
+    <bpmn:serviceTask id="validate_extract" name="Validar bl_number + extraer campos" />
+    <bpmn:exclusiveGateway id="g_extract" name="¿Extracción exitosa?" />
+    <bpmn:endEvent id="e_err" name="Error de extracción" />
+    <bpmn:serviceTask id="extraido" name="Shipment → EXTRAIDO" />
+    <bpmn:userTask id="digitize" name="Digitalizar datos (POST /digitized-data)" />
+    <bpmn:serviceTask id="to_validation" name="EN_DIGITACION → EN_VALIDACION" />
+    <bpmn:serviceTask id="compare" name="ComparisonService (extracted vs digitized)" />
+    <bpmn:userTask id="review" name="Revisar diferencias (GET /comparison)" />
+    <bpmn:exclusiveGateway id="g_complete" name="¿Datos completos?" />
+    <bpmn:serviceTask id="incompleto" name="Shipment → INCOMPLETO" />
+    <bpmn:userTask id="correct" name="Corregir datos (PATCH /digitized-data)" />
+    <bpmn:serviceTask id="completo" name="Shipment → COMPLETO" />
+    <bpmn:task id="approve" name="Aprobar y notificar (POST /approve)" />
+    <bpmn:serviceTask id="email" name="Generar token HMAC + enviar email" />
+    <bpmn:serviceTask id="notificado" name="Shipment → NOTIFICADO" />
+    <bpmn:exclusiveGateway id="g_link" name="¿Aprobación vía link?" />
+    <bpmn:intermediateCatchEvent id="c_approval" name="Cliente aprueba vía link">
+      <bpmn:messageEventDefinition id="med_capproval" />
+    </bpmn:intermediateCatchEvent>
+    <bpmn:exclusiveGateway id="g_token" name="¿Token válido?" />
+    <bpmn:endEvent id="e_fail" name="Aprobación fallida" />
+    <bpmn:task id="client_manual" name="Ejecutivo aprueba (POST /client-approve)" />
+    <bpmn:serviceTask id="aprobado" name="Shipment → APROBADO_CLIENTE" />
+    <bpmn:exclusiveGateway id="g_novelty" name="¿Registrar novedad?" />
+    <bpmn:userTask id="novelty" name="Registrar novedad (POST /novelty)" />
+    <bpmn:serviceTask id="nov_validation" name="CON_NOVEDAD → EN_VALIDACION" />
+    <bpmn:task id="finalize" name="Finalizar (POST /finalize)" />
+    <bpmn:endEvent id="e_ok" name="Embarque FINALIZADO" />
+    <bpmn:sequenceFlow id="f_start_create" sourceRef="start" targetRef="create" />
+    <bpmn:sequenceFlow id="f_create_createsys" sourceRef="create" targetRef="create_sys" />
+    <bpmn:sequenceFlow id="f_createsys_req" sourceRef="create_sys" targetRef="req_extract" />
+    <bpmn:sequenceFlow id="f_req_detect" sourceRef="req_extract" targetRef="detect_text" />
+    <bpmn:sequenceFlow id="f_detect_gtext" sourceRef="detect_text" targetRef="g_text" />
+    <bpmn:sequenceFlow id="f_gtext_native" name="Sí (nativo)" sourceRef="g_text" targetRef="native" />
+    <bpmn:sequenceFlow id="f_gtext_ocr" name="No (escaneado)" sourceRef="g_text" targetRef="ocr" />
+    <bpmn:sequenceFlow id="f_native_carrier" sourceRef="native" targetRef="detect_carrier" />
+    <bpmn:sequenceFlow id="f_ocr_carrier" sourceRef="ocr" targetRef="detect_carrier" />
+    <bpmn:sequenceFlow id="f_carrier_gcar" sourceRef="detect_carrier" targetRef="g_carrier" />
+    <bpmn:sequenceFlow id="f_gcar_specific" name="Sí" sourceRef="g_carrier" targetRef="specific" />
+    <bpmn:sequenceFlow id="f_gcar_generic" name="No" sourceRef="g_carrier" targetRef="generic" />
+    <bpmn:sequenceFlow id="f_specific_val" sourceRef="specific" targetRef="validate_extract" />
+    <bpmn:sequenceFlow id="f_generic_val" sourceRef="generic" targetRef="validate_extract" />
+    <bpmn:sequenceFlow id="f_val_gext" sourceRef="validate_extract" targetRef="g_extract" />
+    <bpmn:sequenceFlow id="f_gext_err" name="No" sourceRef="g_extract" targetRef="e_err" />
+    <bpmn:sequenceFlow id="f_gext_extraido" name="Sí" sourceRef="g_extract" targetRef="extraido" />
+    <bpmn:sequenceFlow id="f_extraido_dig" sourceRef="extraido" targetRef="digitize" />
+    <bpmn:sequenceFlow id="f_dig_toval" sourceRef="digitize" targetRef="to_validation" />
+    <bpmn:sequenceFlow id="f_toval_compare" sourceRef="to_validation" targetRef="compare" />
+    <bpmn:sequenceFlow id="f_compare_review" sourceRef="compare" targetRef="review" />
+    <bpmn:sequenceFlow id="f_review_gcomp" sourceRef="review" targetRef="g_complete" />
+    <bpmn:sequenceFlow id="f_gcomp_incompleto" name="No" sourceRef="g_complete" targetRef="incompleto" />
+    <bpmn:sequenceFlow id="f_incompleto_correct" sourceRef="incompleto" targetRef="correct" />
+    <bpmn:sequenceFlow id="f_correct_compare" name="reenviar" sourceRef="correct" targetRef="compare" />
+    <bpmn:sequenceFlow id="f_gcomp_completo" name="Sí" sourceRef="g_complete" targetRef="completo" />
+    <bpmn:sequenceFlow id="f_completo_approve" sourceRef="completo" targetRef="approve" />
+    <bpmn:sequenceFlow id="f_approve_email" sourceRef="approve" targetRef="email" />
+    <bpmn:sequenceFlow id="f_email_notif" sourceRef="email" targetRef="notificado" />
+    <bpmn:sequenceFlow id="f_notif_glink" sourceRef="notificado" targetRef="g_link" />
+    <bpmn:sequenceFlow id="f_glink_capproval" name="Sí (link)" sourceRef="g_link" targetRef="c_approval" />
+    <bpmn:sequenceFlow id="f_glink_manual" name="No (manual)" sourceRef="g_link" targetRef="client_manual" />
+    <bpmn:sequenceFlow id="f_capproval_gtoken" sourceRef="c_approval" targetRef="g_token" />
+    <bpmn:sequenceFlow id="f_gtoken_fail" name="No" sourceRef="g_token" targetRef="e_fail" />
+    <bpmn:sequenceFlow id="f_gtoken_aprobado" name="Sí" sourceRef="g_token" targetRef="aprobado" />
+    <bpmn:sequenceFlow id="f_manual_aprobado" sourceRef="client_manual" targetRef="aprobado" />
+    <bpmn:sequenceFlow id="f_aprobado_gnov" sourceRef="aprobado" targetRef="g_novelty" />
+    <bpmn:sequenceFlow id="f_gnov_novelty" name="Sí" sourceRef="g_novelty" targetRef="novelty" />
+    <bpmn:sequenceFlow id="f_novelty_novval" sourceRef="novelty" targetRef="nov_validation" />
+    <bpmn:sequenceFlow id="f_novval_compare" name="re-validar" sourceRef="nov_validation" targetRef="compare" />
+    <bpmn:sequenceFlow id="f_gnov_finalize" name="No" sourceRef="g_novelty" targetRef="finalize" />
+    <bpmn:sequenceFlow id="f_finalize_ok" sourceRef="finalize" targetRef="e_ok" />
+  </bpmn:process>
+  <bpmn:process id="Process_SMTP" isExecutable="false">
+    <bpmn:task id="n_smtp" name="Entregar email al cliente (SMTP)" />
+  </bpmn:process>
+  <bpmn:process id="Process_Cliente" isExecutable="false">
+    <bpmn:task id="n_client_inbox" name="Recibir email y abrir link de aprobación" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_Naviera">
+    <bpmndi:BPMNPlane id="BPMNPlane_Naviera" bpmnElement="Collaboration_Naviera">
+      <bpmndi:BPMNShape id="di_Participant_Main" bpmnElement="Participant_Main" isHorizontal="true">
+        <omgdc:Bounds x="160" y="80" width="5600" height="780" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_Lane_Op" bpmnElement="Lane_Op" isHorizontal="true">
+        <omgdc:Bounds x="190" y="80" width="5570" height="220" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_Lane_Sys" bpmnElement="Lane_Sys" isHorizontal="true">
+        <omgdc:Bounds x="190" y="300" width="5570" height="320" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_Lane_Exe" bpmnElement="Lane_Exe" isHorizontal="true">
+        <omgdc:Bounds x="190" y="620" width="5570" height="240" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_Participant_SMTP" bpmnElement="Participant_SMTP" isHorizontal="true">
+        <omgdc:Bounds x="160" y="880" width="5600" height="120" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_Participant_Cliente" bpmnElement="Participant_Cliente" isHorizontal="true">
+        <omgdc:Bounds x="160" y="1020" width="5600" height="120" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_start" bpmnElement="start"><omgdc:Bounds x="262" y="172" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_create" bpmnElement="create"><omgdc:Bounds x="400" y="150" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_create_sys" bpmnElement="create_sys"><omgdc:Bounds x="580" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_req_extract" bpmnElement="req_extract"><omgdc:Bounds x="760" y="150" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_detect_text" bpmnElement="detect_text"><omgdc:Bounds x="940" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_g_text" bpmnElement="g_text" isMarkerVisible="true"><omgdc:Bounds x="1155" y="435" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_native" bpmnElement="native"><omgdc:Bounds x="1300" y="350" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_ocr" bpmnElement="ocr"><omgdc:Bounds x="1300" y="500" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_detect_carrier" bpmnElement="detect_carrier"><omgdc:Bounds x="1480" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_g_carrier" bpmnElement="g_carrier" isMarkerVisible="true"><omgdc:Bounds x="1695" y="435" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_specific" bpmnElement="specific"><omgdc:Bounds x="1840" y="350" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_generic" bpmnElement="generic"><omgdc:Bounds x="1840" y="500" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_validate_extract" bpmnElement="validate_extract"><omgdc:Bounds x="2020" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_g_extract" bpmnElement="g_extract" isMarkerVisible="true"><omgdc:Bounds x="2235" y="435" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_e_err" bpmnElement="e_err"><omgdc:Bounds x="2242" y="522" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_extraido" bpmnElement="extraido"><omgdc:Bounds x="2380" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_digitize" bpmnElement="digitize"><omgdc:Bounds x="2560" y="150" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_to_validation" bpmnElement="to_validation"><omgdc:Bounds x="2740" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_compare" bpmnElement="compare"><omgdc:Bounds x="2920" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_review" bpmnElement="review"><omgdc:Bounds x="3100" y="700" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_g_complete" bpmnElement="g_complete" isMarkerVisible="true"><omgdc:Bounds x="3315" y="715" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_incompleto" bpmnElement="incompleto"><omgdc:Bounds x="3280" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_correct" bpmnElement="correct"><omgdc:Bounds x="3460" y="150" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_completo" bpmnElement="completo"><omgdc:Bounds x="3460" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_approve" bpmnElement="approve"><omgdc:Bounds x="3640" y="700" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_email" bpmnElement="email"><omgdc:Bounds x="3820" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_notificado" bpmnElement="notificado"><omgdc:Bounds x="4000" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_g_link" bpmnElement="g_link" isMarkerVisible="true"><omgdc:Bounds x="4215" y="435" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_c_approval" bpmnElement="c_approval"><omgdc:Bounds x="4402" y="372" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_g_token" bpmnElement="g_token" isMarkerVisible="true"><omgdc:Bounds x="4575" y="435" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_e_fail" bpmnElement="e_fail"><omgdc:Bounds x="4582" y="522" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_client_manual" bpmnElement="client_manual"><omgdc:Bounds x="4360" y="700" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_aprobado" bpmnElement="aprobado"><omgdc:Bounds x="4720" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_g_novelty" bpmnElement="g_novelty" isMarkerVisible="true"><omgdc:Bounds x="4935" y="715" width="50" height="50" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_novelty" bpmnElement="novelty"><omgdc:Bounds x="5080" y="700" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_nov_validation" bpmnElement="nov_validation"><omgdc:Bounds x="5080" y="420" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_finalize" bpmnElement="finalize"><omgdc:Bounds x="5260" y="700" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_e_ok" bpmnElement="e_ok"><omgdc:Bounds x="5482" y="442" width="36" height="36" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_n_smtp" bpmnElement="n_smtp"><omgdc:Bounds x="3820" y="900" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="di_n_client_inbox" bpmnElement="n_client_inbox"><omgdc:Bounds x="4000" y="1040" width="120" height="80" /></bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="di_f_start_create" bpmnElement="f_start_create"><omgdi:waypoint x="298" y="190" /><omgdi:waypoint x="400" y="190" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_create_createsys" bpmnElement="f_create_createsys"><omgdi:waypoint x="520" y="190" /><omgdi:waypoint x="640" y="190" /><omgdi:waypoint x="640" y="420" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_createsys_req" bpmnElement="f_createsys_req"><omgdi:waypoint x="700" y="460" /><omgdi:waypoint x="820" y="460" /><omgdi:waypoint x="820" y="230" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_req_detect" bpmnElement="f_req_detect"><omgdi:waypoint x="880" y="190" /><omgdi:waypoint x="1000" y="190" /><omgdi:waypoint x="1000" y="420" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_detect_gtext" bpmnElement="f_detect_gtext"><omgdi:waypoint x="1060" y="460" /><omgdi:waypoint x="1155" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gtext_native" bpmnElement="f_gtext_native"><omgdi:waypoint x="1180" y="435" /><omgdi:waypoint x="1180" y="390" /><omgdi:waypoint x="1300" y="390" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gtext_ocr" bpmnElement="f_gtext_ocr"><omgdi:waypoint x="1180" y="485" /><omgdi:waypoint x="1180" y="540" /><omgdi:waypoint x="1300" y="540" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_native_carrier" bpmnElement="f_native_carrier"><omgdi:waypoint x="1420" y="390" /><omgdi:waypoint x="1540" y="390" /><omgdi:waypoint x="1540" y="420" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_ocr_carrier" bpmnElement="f_ocr_carrier"><omgdi:waypoint x="1420" y="540" /><omgdi:waypoint x="1540" y="540" /><omgdi:waypoint x="1540" y="500" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_carrier_gcar" bpmnElement="f_carrier_gcar"><omgdi:waypoint x="1600" y="460" /><omgdi:waypoint x="1695" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gcar_specific" bpmnElement="f_gcar_specific"><omgdi:waypoint x="1720" y="435" /><omgdi:waypoint x="1720" y="390" /><omgdi:waypoint x="1840" y="390" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gcar_generic" bpmnElement="f_gcar_generic"><omgdi:waypoint x="1720" y="485" /><omgdi:waypoint x="1720" y="540" /><omgdi:waypoint x="1840" y="540" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_specific_val" bpmnElement="f_specific_val"><omgdi:waypoint x="1960" y="390" /><omgdi:waypoint x="2080" y="390" /><omgdi:waypoint x="2080" y="420" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_generic_val" bpmnElement="f_generic_val"><omgdi:waypoint x="1960" y="540" /><omgdi:waypoint x="2080" y="540" /><omgdi:waypoint x="2080" y="500" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_val_gext" bpmnElement="f_val_gext"><omgdi:waypoint x="2140" y="460" /><omgdi:waypoint x="2235" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gext_err" bpmnElement="f_gext_err"><omgdi:waypoint x="2260" y="485" /><omgdi:waypoint x="2260" y="522" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gext_extraido" bpmnElement="f_gext_extraido"><omgdi:waypoint x="2285" y="460" /><omgdi:waypoint x="2380" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_extraido_dig" bpmnElement="f_extraido_dig"><omgdi:waypoint x="2440" y="420" /><omgdi:waypoint x="2440" y="190" /><omgdi:waypoint x="2560" y="190" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_dig_toval" bpmnElement="f_dig_toval"><omgdi:waypoint x="2680" y="190" /><omgdi:waypoint x="2800" y="190" /><omgdi:waypoint x="2800" y="420" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_toval_compare" bpmnElement="f_toval_compare"><omgdi:waypoint x="2860" y="460" /><omgdi:waypoint x="2920" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_compare_review" bpmnElement="f_compare_review"><omgdi:waypoint x="2980" y="500" /><omgdi:waypoint x="2980" y="740" /><omgdi:waypoint x="3100" y="740" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_review_gcomp" bpmnElement="f_review_gcomp"><omgdi:waypoint x="3220" y="740" /><omgdi:waypoint x="3315" y="740" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gcomp_incompleto" bpmnElement="f_gcomp_incompleto"><omgdi:waypoint x="3340" y="715" /><omgdi:waypoint x="3340" y="500" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_incompleto_correct" bpmnElement="f_incompleto_correct"><omgdi:waypoint x="3340" y="420" /><omgdi:waypoint x="3340" y="190" /><omgdi:waypoint x="3460" y="190" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_correct_compare" bpmnElement="f_correct_compare"><omgdi:waypoint x="3520" y="150" /><omgdi:waypoint x="3520" y="110" /><omgdi:waypoint x="2980" y="110" /><omgdi:waypoint x="2980" y="420" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gcomp_completo" bpmnElement="f_gcomp_completo"><omgdi:waypoint x="3365" y="740" /><omgdi:waypoint x="3520" y="740" /><omgdi:waypoint x="3520" y="500" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_completo_approve" bpmnElement="f_completo_approve"><omgdi:waypoint x="3520" y="500" /><omgdi:waypoint x="3520" y="600" /><omgdi:waypoint x="3700" y="600" /><omgdi:waypoint x="3700" y="700" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_approve_email" bpmnElement="f_approve_email"><omgdi:waypoint x="3760" y="740" /><omgdi:waypoint x="3880" y="740" /><omgdi:waypoint x="3880" y="500" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_email_notif" bpmnElement="f_email_notif"><omgdi:waypoint x="3940" y="460" /><omgdi:waypoint x="4000" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_notif_glink" bpmnElement="f_notif_glink"><omgdi:waypoint x="4120" y="460" /><omgdi:waypoint x="4215" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_glink_capproval" bpmnElement="f_glink_capproval"><omgdi:waypoint x="4240" y="435" /><omgdi:waypoint x="4240" y="390" /><omgdi:waypoint x="4402" y="390" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_glink_manual" bpmnElement="f_glink_manual"><omgdi:waypoint x="4240" y="485" /><omgdi:waypoint x="4240" y="740" /><omgdi:waypoint x="4360" y="740" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_capproval_gtoken" bpmnElement="f_capproval_gtoken"><omgdi:waypoint x="4438" y="390" /><omgdi:waypoint x="4600" y="390" /><omgdi:waypoint x="4600" y="435" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gtoken_fail" bpmnElement="f_gtoken_fail"><omgdi:waypoint x="4600" y="485" /><omgdi:waypoint x="4600" y="522" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gtoken_aprobado" bpmnElement="f_gtoken_aprobado"><omgdi:waypoint x="4625" y="460" /><omgdi:waypoint x="4720" y="460" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_manual_aprobado" bpmnElement="f_manual_aprobado"><omgdi:waypoint x="4480" y="740" /><omgdi:waypoint x="4780" y="740" /><omgdi:waypoint x="4780" y="500" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_aprobado_gnov" bpmnElement="f_aprobado_gnov"><omgdi:waypoint x="4780" y="500" /><omgdi:waypoint x="4780" y="600" /><omgdi:waypoint x="4960" y="600" /><omgdi:waypoint x="4960" y="715" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gnov_novelty" bpmnElement="f_gnov_novelty"><omgdi:waypoint x="4985" y="740" /><omgdi:waypoint x="5080" y="740" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_novelty_novval" bpmnElement="f_novelty_novval"><omgdi:waypoint x="5140" y="700" /><omgdi:waypoint x="5140" y="500" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_novval_compare" bpmnElement="f_novval_compare"><omgdi:waypoint x="5140" y="500" /><omgdi:waypoint x="5140" y="600" /><omgdi:waypoint x="2980" y="600" /><omgdi:waypoint x="2980" y="500" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_gnov_finalize" bpmnElement="f_gnov_finalize"><omgdi:waypoint x="4960" y="765" /><omgdi:waypoint x="4960" y="820" /><omgdi:waypoint x="5320" y="820" /><omgdi:waypoint x="5320" y="780" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_f_finalize_ok" bpmnElement="f_finalize_ok"><omgdi:waypoint x="5380" y="740" /><omgdi:waypoint x="5500" y="740" /><omgdi:waypoint x="5500" y="478" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_m_email_smtp" bpmnElement="m_email_smtp"><omgdi:waypoint x="3880" y="500" /><omgdi:waypoint x="3880" y="900" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_m_smtp_client" bpmnElement="m_smtp_client"><omgdi:waypoint x="3940" y="940" /><omgdi:waypoint x="4060" y="940" /><omgdi:waypoint x="4060" y="1040" /></bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="di_m_client_capproval" bpmnElement="m_client_capproval"><omgdi:waypoint x="4060" y="1040" /><omgdi:waypoint x="4060" y="940" /><omgdi:waypoint x="4420" y="940" /><omgdi:waypoint x="4420" y="408" /></bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
