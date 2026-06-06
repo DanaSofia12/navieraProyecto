@@ -37,6 +37,7 @@ class CreateShipmentOutput:
     shipment_id: UUID
     reference: str
     status: ShipmentStatus
+    updated: bool = False
 
 
 @dataclass(frozen=True)

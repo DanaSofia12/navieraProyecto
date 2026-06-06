@@ -42,6 +42,7 @@ class ShipmentModel(Base):
     digitized_data_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     validation_result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     novelty_description: Mapped[str] = mapped_column(Text, default="")
+    mbls_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         default=lambda: datetime.now(UTC).replace(tzinfo=None),
@@ -53,3 +54,25 @@ class ShipmentModel(Base):
     )
 
     client: Mapped[ClientModel] = relationship("ClientModel")
+
+
+class NotificationModel(Base):
+    """Persisted notification record (sent preaviso / novedad emails)."""
+
+    __tablename__ = "notifications"
+
+    id: Mapped[str] = mapped_column(
+        String(36), primary_key=True, default=lambda: str(uuid4())
+    )
+    shipment_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("shipments.id"), nullable=True
+    )
+    notification_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    recipient: Mapped[str] = mapped_column(String(255), nullable=False)
+    subject: Mapped[str] = mapped_column(String(512), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="PENDING")
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )

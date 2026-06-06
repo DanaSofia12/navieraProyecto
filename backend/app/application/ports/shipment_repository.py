@@ -29,5 +29,13 @@ class ShipmentRepository(ABC):
         """List shipments with optional status filter and pagination."""
 
     @abstractmethod
+    async def find_by_reference(self, reference: str) -> "Shipment | None":
+        """Find first non-finalized shipment matching reference."""
+
+    @abstractmethod
+    async def find_by_bl_number(self, bl_number: str) -> "Shipment | None":
+        """Find first shipment whose extracted bl_number matches (for dedup)."""
+
+    @abstractmethod
     async def delete(self, shipment_id: UUID) -> bool:
         """Delete shipment (for tests)."""

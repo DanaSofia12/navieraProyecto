@@ -25,18 +25,21 @@ from app.application.use_cases.register_digitized_data import (
     RegisterDigitizedDataUseCase,
 )
 from app.application.use_cases.register_novelty import RegisterNoveltyUseCase
+from app.application.use_cases.reject_shipment import RejectShipmentUseCase
 from app.application.use_cases.validate_and_transition import (
     ValidateAndTransitionUseCase,
 )
 from app.domain.entities.container import Container
 from app.domain.entities.validation_result import ValidationResult
 from app.domain.value_objects.shipment_status import ShipmentStatus
+from app.infrastructure.export.excel_exporter import export_shipments
 from app.infrastructure.storage.shipment_file_storage import ShipmentFileStorage
 from app.interfaces.api.dependencies import (
     get_approve,
     get_compare,
     get_create_shipment,
     get_extract_pdf,
+    get_register_novelty,
     get_shipment_repo,
     get_validate,
 )
@@ -45,6 +48,7 @@ from app.interfaces.api.schemas.mappers import comparison_schema, document_data_
 from app.interfaces.api.schemas.shipment import (
     DigitizedDataRequest,
     NoveltyRequest,
+    RejectRequest,
     ShipmentCreateRequest,
     ShipmentDetailResponse,
     ShipmentResponse,
@@ -117,6 +121,21 @@ async def create_shipment(
         source_pdf_filename=detail.source_pdf_filename,
         client_id=detail.client_id,
         created_at=detail.created_at,
+    )
+
+
+@router.get("/export.xlsx")
+async def export_xlsx(
+    status: ShipmentStatus | None = Query(default=None),
+    repo: ShipmentRepository = Depends(get_shipment_repo),
+) -> Response:
+    """Export shipment list as Excel workbook."""
+    shipments = await repo.list_all(status=status, skip=0, limit=10000)
+    xlsx_bytes = export_shipments(shipments)
+    return Response(
+        content=xlsx_bytes,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="embarques.xlsx"'},
     )
 
 
@@ -271,11 +290,21 @@ async def finalize_shipment(
     await FinalizeShipmentUseCase(repo).execute(shipment_id)
 
 
+@router.post("/{shipment_id}/reject", status_code=204)
+async def reject_shipment(
+    shipment_id: UUID,
+    body: RejectRequest,
+    repo: ShipmentRepository = Depends(get_shipment_repo),
+) -> None:
+    """Reject (devolver) shipment -> RECHAZADO."""
+    await RejectShipmentUseCase(repo).execute(shipment_id, body.reason)
+
+
 @router.post("/{shipment_id}/novelty", status_code=204)
 async def register_novelty(
     shipment_id: UUID,
     body: NoveltyRequest,
-    repo: ShipmentRepository = Depends(get_shipment_repo),
+    use_case: RegisterNoveltyUseCase = Depends(get_register_novelty),
 ) -> None:
-    """Register novelty (APROBADO_CLIENTE -> CON_NOVEDAD -> EN_VALIDACION)."""
-    await RegisterNoveltyUseCase(repo).execute(shipment_id, body.description)
+    """Register novelty (APROBADO_CLIENTE -> CON_NOVEDAD -> EN_VALIDACION) + email."""
+    await use_case.execute(shipment_id, body.description)

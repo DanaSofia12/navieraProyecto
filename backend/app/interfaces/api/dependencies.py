@@ -160,3 +160,14 @@ def get_approve_via_email(
 ) -> ApproveViaEmailLinkUseCase:
     """Email link approval use case."""
     return ApproveViaEmailLinkUseCase(repo, approval_tokens)
+
+
+def get_register_novelty(
+    repo: Annotated[ShipmentRepository, Depends(get_shipment_repo)],
+    notifier: Annotated[Notifier, Depends(get_notifier)],
+    client_repo: Annotated[ClientRepository, Depends(get_client_repo)],
+) -> "RegisterNoveltyUseCase":
+    """Register novelty use case with email notification."""
+    from app.application.use_cases.register_novelty import RegisterNoveltyUseCase
+
+    return RegisterNoveltyUseCase(repo, notifier, client_repo)

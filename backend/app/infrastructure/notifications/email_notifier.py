@@ -11,6 +11,7 @@ import aiosmtplib
 
 from app.application.ports.notifier import Notifier
 from app.infrastructure.config.settings import Settings
+from app.infrastructure.notifications.observer import NotificationSubject
 
 logger = logging.getLogger(__name__)
 
@@ -18,8 +19,13 @@ logger = logging.getLogger(__name__)
 class EmailNotifier(Notifier):
     """Adapter: sends email via aiosmtplib (MailHog in development)."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        notification_subject: NotificationSubject | None = None,
+    ) -> None:
         self._settings = settings
+        self._subject = notification_subject or NotificationSubject()
 
     async def notify(
         self,
@@ -63,6 +69,11 @@ class EmailNotifier(Notifier):
                 username=self._settings.smtp_user or None,
                 password=self._settings.smtp_password or None,
                 use_tls=self._settings.smtp_use_tls,
+            )
+            await self._subject.notify_observers(
+                shipment_id or UUID(int=0),
+                subject,
+                shipment_id=shipment_id,
             )
         except Exception:
             logger.exception("Failed to send email to %s", recipient_email)

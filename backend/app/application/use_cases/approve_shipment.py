@@ -10,7 +10,7 @@ from app.application.ports.shipment_repository import ShipmentRepository
 from app.domain.exceptions import ClientNotFoundError, ShipmentNotFoundError
 from app.domain.value_objects.shipment_status import ShipmentStatus
 from app.infrastructure.notifications.approval_token import ApprovalTokenService
-from app.infrastructure.notifications.email_templates import build_approval_email
+from app.infrastructure.notifications.email_factory import build_preaviso
 
 
 class ApproveShipmentUseCase:
@@ -51,7 +51,7 @@ class ApproveShipmentUseCase:
         shipment.approve_and_notify()
         pdf_path = await self._file_storage.get_pdf_path(shipment_id)
         approval_url = self._approval_tokens.build_approval_url(shipment_id)
-        plain, html = build_approval_email(
+        subject, plain, html = build_preaviso(
             client_name=client.name,
             reference=shipment.reference,
             approval_url=approval_url,
@@ -59,7 +59,7 @@ class ApproveShipmentUseCase:
 
         await self._notifier.notify(
             client.email,
-            subject=f"Documentación lista — {shipment.reference}",
+            subject=subject,
             body=plain,
             html_body=html,
             attachment_path=pdf_path,

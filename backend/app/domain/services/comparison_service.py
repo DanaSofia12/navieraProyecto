@@ -1,5 +1,7 @@
 """Domain service for comparing extracted vs digitized data."""
 
+from __future__ import annotations
+
 import re
 
 from app.domain.entities.container import Container
@@ -100,3 +102,32 @@ class ComparisonService:
         if not ext_nums and not dig_nums:
             return True
         return ext_nums == dig_nums
+
+    @staticmethod
+    def check_consolidado_reconciliation(shipment: object) -> list[str]:
+        """Validate CONSOLIDADO: HBL package/weight sums must match MBL totals.
+
+        Returns list of discrepancy messages (empty = reconciled).
+        """
+        from app.domain.entities.mbl import MBL
+        from app.domain.value_objects.cargo_type import CargoType
+
+        if getattr(shipment, "cargo_type", None) != CargoType.CONSOLIDADO:
+            return []
+        mbls: list[MBL] = getattr(shipment, "mbls", [])
+        issues: list[str] = []
+        for mbl in mbls:
+            if not mbl.hbls:
+                continue
+            hbl_packages = sum(
+                int(h.containers[0].packages or 0)
+                for h in mbl.hbls
+                if h.containers
+            )
+            mbl_packages = sum(int(c.packages or 0) for c in mbl.containers)
+            if mbl_packages and hbl_packages and hbl_packages != mbl_packages:
+                issues.append(
+                    f"MBL {mbl.mbl_number}: paquetes MBL={mbl_packages} "
+                    f"!= suma HBLs={hbl_packages}"
+                )
+        return issues
