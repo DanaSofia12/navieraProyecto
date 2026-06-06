@@ -67,8 +67,6 @@ export function InboxPage() {
         </p>
       </div>
 
-      <WorkflowGuide />
-
       {isError ? (
         <p className="text-sm text-coral" role="alert">
           No se pudo cargar la bandeja de entrada.

@@ -79,3 +79,14 @@ export async function approveShipment(id: string): Promise<void> {
 export async function registerNovelty(id: string, description: string): Promise<void> {
   await apiClient.post(`/shipments/${id}/novelty`, { description });
 }
+
+export async function rejectShipment(id: string, reason: string): Promise<void> {
+  await apiClient.post(`/shipments/${id}/reject`, { reason });
+}
+
+export async function exportShipmentsXlsx(): Promise<Blob> {
+  const { data } = await apiClient.get<Blob>('/shipments/export.xlsx', {
+    responseType: 'blob',
+  });
+  return data;
+}

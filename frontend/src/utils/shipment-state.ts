@@ -47,6 +47,14 @@ export function canApprove(status: ShipmentStatus, role: UserRole): boolean {
   return role === 'executive' && status === 'COMPLETO';
 }
 
+export function canRegisterNovelty(status: ShipmentStatus, role: UserRole): boolean {
+  return role === 'executive' && status === 'APROBADO_CLIENTE';
+}
+
+export function canReject(status: ShipmentStatus, role: UserRole): boolean {
+  return role === 'executive' && !['FINALIZADO', 'RECHAZADO'].includes(status);
+}
+
 export function canCompare(status: ShipmentStatus): boolean {
   return [
     'EN_VALIDACION',

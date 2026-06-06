@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, CheckCircle2, Save, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, MessageSquareWarning, Save, Sparkles, XCircle } from 'lucide-react';
 
 import {
   Button,
@@ -29,6 +29,8 @@ import {
   useCorrectDigitized,
   useExtractShipment,
   useRegisterDigitized,
+  useRegisterNovelty,
+  useRejectShipment,
   useShipment,
   useValidateShipment,
 } from '@/features/shipments';
@@ -44,6 +46,8 @@ import {
   canCompare,
   canEditDigitized,
   canExtract,
+  canRegisterNovelty,
+  canReject,
   canValidate,
 } from '@/utils/shipment-state';
 
@@ -68,8 +72,15 @@ export function ShipmentDetailPage() {
     showComparison,
   );
 
+  const noveltyMutation = useRegisterNovelty();
+  const rejectMutation = useRejectShipment();
+
   const [digitized, setDigitized] = useState<DigitizedPayload>(emptyDigitizedPayload());
   const [approveOpen, setApproveOpen] = useState(false);
+  const [noveltyOpen, setNoveltyOpen] = useState(false);
+  const [noveltyText, setNoveltyText] = useState('');
+  const [rejectOpen, setRejectOpen] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
 
   useEffect(() => {
     if (shipment?.extracted_data) {
@@ -100,6 +111,31 @@ export function ShipmentDetailPage() {
   const editable = canEditDigitized(shipment.status, role);
   const validating = canValidate(shipment.status, role);
   const approvable = canApprove(shipment.status, role);
+  const noveltyAllowed = canRegisterNovelty(shipment.status, role);
+  const rejectable = canReject(shipment.status, role);
+
+  const handleNovelty = async () => {
+    if (!noveltyText.trim()) return;
+    try {
+      await noveltyMutation.mutateAsync({ id: shipmentId, description: noveltyText });
+      setNoveltyOpen(false);
+      setNoveltyText('');
+      toast.success('Novedad registrada', 'Se notificó al cliente.');
+    } catch {
+      toast.error('Error al registrar novedad');
+    }
+  };
+
+  const handleReject = async () => {
+    try {
+      await rejectMutation.mutateAsync({ id: shipmentId, reason: rejectReason });
+      setRejectOpen(false);
+      setRejectReason('');
+      toast.success('Embarque devuelto', 'Estado: RECHAZADO');
+    } catch {
+      toast.error('No se pudo rechazar el embarque');
+    }
+  };
 
   const handleExtract = async () => {
     try {
@@ -199,6 +235,18 @@ export function ShipmentDetailPage() {
           {approvable ? (
             <Button onClick={() => setApproveOpen(true)}>Aprobar y notificar</Button>
           ) : null}
+          {noveltyAllowed ? (
+            <Button variant="outline" onClick={() => setNoveltyOpen(true)}>
+              <MessageSquareWarning className="h-4 w-4" />
+              Registrar novedad
+            </Button>
+          ) : null}
+          {rejectable ? (
+            <Button variant="outline" onClick={() => setRejectOpen(true)}>
+              <XCircle className="h-4 w-4" />
+              Devolver
+            </Button>
+          ) : null}
         </div>
       </div>
 
@@ -249,6 +297,58 @@ export function ShipmentDetailPage() {
         loading={approveMutation.isPending}
         onConfirm={() => void handleApprove()}
       />
+
+      {noveltyOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <h2 className="mb-4 text-lg font-semibold">Registrar novedad</h2>
+            <textarea
+              className="w-full rounded-lg border border-border p-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+              rows={4}
+              placeholder="Describe la novedad..."
+              value={noveltyText}
+              onChange={(e) => setNoveltyText(e.target.value)}
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setNoveltyOpen(false)}>Cancelar</Button>
+              <Button
+                loading={noveltyMutation.isPending}
+                disabled={!noveltyText.trim()}
+                onClick={() => void handleNovelty()}
+              >
+                Confirmar
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {rejectOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+            <h2 className="mb-2 text-lg font-semibold text-red-600">Devolver embarque</h2>
+            <p className="mb-4 text-sm text-text-muted">
+              El embarque pasará a estado <strong>RECHAZADO</strong>. Esta acción no se puede deshacer.
+            </p>
+            <textarea
+              className="w-full rounded-lg border border-border p-3 text-sm focus:outline-none focus:ring-2 focus:ring-red-400"
+              rows={3}
+              placeholder="Motivo del rechazo (opcional)..."
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+            />
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="outline" onClick={() => setRejectOpen(false)}>Cancelar</Button>
+              <Button
+                loading={rejectMutation.isPending}
+                onClick={() => void handleReject()}
+              >
+                Devolver
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
